@@ -10,6 +10,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from .output import download_image, unique_path
+from .paths import normalize_path
 from .planner import SeedTarget, apply_seeds, verify_only_targets_changed
 
 
@@ -79,7 +80,7 @@ class BatchRunner:
         self.client = client
         self.prompt = prompt
         self.targets = list(targets)
-        self.out_dir = out_dir
+        self.out_dir = normalize_path(out_dir)
         self.poll_interval = poll_interval
         self.timeout = timeout
 

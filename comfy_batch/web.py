@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 
 from .jobs import JobManager, ScanBlocked
+from .paths import normalize_path
 from .workflow import scan_workflow
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -200,7 +201,7 @@ class WebHandler(BaseHTTPRequestHandler):
         self._send_json({"path": target})
 
     def _scan(self, body: Dict[str, Any], manager: JobManager):
-        workflow = str(body.get("path", "")).strip()
+        workflow = normalize_path(body.get("path", ""))
         if not workflow:
             self._error("缺少工作流路径", 400)
             return

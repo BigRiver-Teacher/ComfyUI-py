@@ -6,4 +6,7 @@ include CONTRIBUTING.md
 recursive-include comfy_batch/static *
 recursive-include docs *
 recursive-include examples *
+recursive-include scripts *
 recursive-include tests *
+include start.bat
+include start.sh

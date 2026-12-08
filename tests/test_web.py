@@ -227,21 +227,26 @@ class WebTests(unittest.TestCase):
         self.assertEqual(os.path.basename(job["success"][0]["files"][0]), seed + ".png")
 
     def test_delayed_execution_triggers(self):
+        clean_out = os.path.join(self.tmp.name, "delayed")
+        dirty_out = " \u200b" + clean_out + "\u200d "
         status, created = self.request("POST", "/api/run", {
             "path": FIXTURE,
             "seed_start": "10",
             "seed_end": "10",
             "step": "1",
-            "out_dir": os.path.join(self.tmp.name, "delayed"),
+            "out_dir": dirty_out,
             "targets": [["1", "seed"]],
             "delay_seconds": "1",
         })
         self.assertEqual(status, 200, created)
         self.assertEqual(created["job"]["status"], "scheduled")
         self.assertTrue(created["job"]["due_at_text"])
+        self.assertEqual(created["job"]["out_dir"], os.path.abspath(clean_out))
         job = self.wait_job(created["job_id"], timeout=8)
         self.assertEqual(job["status"], "success")
         self.assertEqual(job["success"][0]["seed_text"], "10")
+        self.assertTrue(os.path.isfile(job["success"][0]["files"][0]))
+        self.assertTrue(job["success"][0]["files"][0].startswith(os.path.abspath(clean_out)))
 
     def test_scheduled_job_survives_restart(self):
         db_path = os.path.join(self.tmp.name, "data", "jobs.sqlite3")

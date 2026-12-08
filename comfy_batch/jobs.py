@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from .executor import BatchRunner, ComfyClient
 from .models import Job
+from .paths import normalize_path
 from .planner import generate_seeds
 from .store import JobStore
 from .workflow import ScanReport, scan_workflow
@@ -25,8 +26,8 @@ class JobManager:
     def __init__(self, server: str, default_out_dir: str, upload_dir: str,
                  db_path: str, grace_seconds: int = 300):
         self.server = server
-        self.default_out_dir = os.path.abspath(default_out_dir)
-        self.upload_dir = os.path.abspath(upload_dir)
+        self.default_out_dir = normalize_path(default_out_dir)
+        self.upload_dir = normalize_path(upload_dir)
         os.makedirs(self.upload_dir, exist_ok=True)
         self.client = ComfyClient(server)
         self.store = JobStore(db_path)
@@ -103,10 +104,11 @@ class JobManager:
     def create_job(self, workflow: str, seed_start, seed_end, step, out_dir: str,
                    targets: List[List[str]], allow_inactive: bool = False,
                    due_at: Optional[float] = None) -> Job:
-        workflow = os.path.abspath(os.path.expanduser(str(workflow)))
+        workflow = normalize_path(workflow)
         if not os.path.isfile(workflow):
             raise ValueError("工作流文件不存在：%s" % workflow)
-        out_dir = os.path.abspath(os.path.expanduser(str(out_dir or self.default_out_dir)))
+        out_dir = normalize_path(out_dir) or self.default_out_dir
+        out_dir = normalize_path(out_dir)
         try:
             start = int(str(seed_start).strip())
             end = int(str(seed_end).strip())

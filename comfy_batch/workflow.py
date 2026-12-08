@@ -12,6 +12,8 @@ import shutil
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from .paths import normalize_path
+
 SEED_INPUT_NAMES = {
     "seed", "noise_seed", "random_seed", "seed_value", "start_seed", "seed_start"
 }
@@ -88,6 +90,7 @@ def is_output_node(class_type: str) -> bool:
 
 
 def load_workflow(path: str) -> Tuple[Dict[str, Any], str]:
+    path = normalize_path(path)
     with open(path, "rb") as f:
         raw = f.read()
     sha = hashlib.sha256(raw).hexdigest()
@@ -378,6 +381,8 @@ def _check_output_dir(out_dir: Optional[str], warnings: List[str], blockers: Lis
 def scan_workflow(path: str, object_info: Optional[Dict[str, Any]] = None,
                   out_dir: Optional[str] = None) -> ScanReport:
     """只读扫描工作流。object_info 为 None 时仅做离线静态扫描。"""
+    path = normalize_path(path)
+    out_dir = normalize_path(out_dir) if out_dir else None
     doc, sha = load_workflow(path)
     fmt = detect_format(doc)
     blockers: List[str] = []

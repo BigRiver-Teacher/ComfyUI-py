@@ -43,7 +43,19 @@
 
 ### 2. 启动本工具
 
-在项目目录执行：
+**Windows 一键启动：** 双击项目根目录的 `start.bat`。脚本会自动检查 Python 3.10+、ComfyUI 8188、8765 端口和目录写权限，然后启动服务并打开浏览器。也可以传入输出目录：
+
+```bat
+start.bat "D:\ComfyUI\output\batch"
+```
+
+Linux / macOS：
+
+```bash
+./start.sh
+```
+
+手动启动方式：
 
 ```bash
 cd D:\GitHub\comfyUI-py
@@ -170,6 +182,7 @@ comfyUI-py/
 │  ├─ planner.py       种子范围与仅目标替换
 │  ├─ executor.py      ComfyUI HTTP 客户端、严格串行执行
 │  ├─ output.py        下载与命名
+│  ├─ paths.py         输入路径清洗与规范化
 │  ├─ jobs.py          任务管理与调度循环
 │  ├─ store.py         SQLite 持久化、恢复、原子领取
 │  ├─ models.py        任务数据模型
@@ -177,7 +190,10 @@ comfyUI-py/
 │  └─ static/          页面、样式、脚本（无 CDN）
 ├─ examples/           示例工作流与说明
 ├─ docs/               兼容性等文档
+├─ scripts/            启动前检查
 ├─ tests/              单元/集成测试
+├─ start.bat           Windows 一键启动
+├─ start.sh            Linux/macOS 启动
 ├─ pyproject.toml
 └─ LICENSE
 ```

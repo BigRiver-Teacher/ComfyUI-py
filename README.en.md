@@ -37,7 +37,21 @@ This project does **not** bundle ComfyUI, models, or custom nodes.
 
 ## Quick start
 
-Start ComfyUI first, then:
+Start ComfyUI first.
+
+**Windows one-click:** double-click `start.bat`. It checks Python 3.10+, ComfyUI on 8188, port 8765 and writable folders, then starts the service and opens the browser. Optional output folder:
+
+```bat
+start.bat "D:\ComfyUI\output\batch"
+```
+
+Linux / macOS:
+
+```bash
+./start.sh
+```
+
+Manual start:
 
 ```bat
 cd D:\GitHub\comfyUI-py

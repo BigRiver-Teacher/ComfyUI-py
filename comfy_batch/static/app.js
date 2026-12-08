@@ -1,6 +1,11 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+
+function cleanPath(value) {
+  return String(value || "").replace(/[\u200b\u200c\u200d\ufeff\u2060]/g, "").trim();
+}
+
 const state = {
   report: null,
   online: false,
@@ -211,11 +216,12 @@ function renderReport(data) {
 }
 
 async function scanWorkflow() {
-  const path = $("workflowPath").value.trim();
+  const path = cleanPath($("workflowPath").value);
   if (!path) {
     $("scanAlerts").replaceChildren(alertBox("info", "请先填写工作流 JSON 的完整路径，或上传文件。"));
     return;
   }
+  $("workflowPath").value = path;
   setBusy($("scanBtn"), true, "扫描中…");
   try {
     const data = await api("/api/scan", {
@@ -521,11 +527,11 @@ async function startRun() {
     const data = await api("/api/run", {
       method: "POST",
       body: JSON.stringify({
-        path: $("workflowPath").value.trim(),
+        path: cleanPath($("workflowPath").value),
         seed_start: $("seedStart").value.trim(),
         seed_end: $("seedEnd").value.trim(),
         step: $("seedStep").value.trim(),
-        out_dir: $("outDir").value.trim(),
+        out_dir: cleanPath($("outDir").value),
         targets,
         ...timing,
       }),
@@ -599,12 +605,18 @@ async function refreshJobs() {
 async function init() {
   try {
     const defaults = await api("/api/defaults");
-    if (defaults.out_dir) $("outDir").value = defaults.out_dir;
+    if (defaults.out_dir) $("outDir").value = cleanPath(defaults.out_dir);
   } catch (err) {
     $("scanAlerts").replaceChildren(alertBox("blocker", "无法读取默认配置：" + err.message));
   }
   ["seedStart", "seedEnd", "seedStep", "outDir", "delayValue", "runAt"].forEach((id) => {
     $(id).addEventListener("input", updateRunButton);
+  });
+  ["workflowPath", "outDir"].forEach((id) => {
+    $(id).addEventListener("blur", () => {
+      $(id).value = cleanPath($(id).value);
+      updateRunButton();
+    });
   });
   $("delayUnit").addEventListener("change", updateRunButton);
   $("timing").addEventListener("change", updateTimingFields);
