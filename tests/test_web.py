@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
@@ -161,6 +162,22 @@ class WebTests(unittest.TestCase):
         self.assertTrue(payload["report"]["ok"])
         self.assertEqual(payload["report"]["seed_count"], 1)
         self.assertEqual(payload["report"]["seed_locations"][0]["current_value_text"], "111")
+
+    def test_pick_folder_endpoint(self):
+        class FakeResult:
+            returncode = 0
+            stderr = ""
+            stdout = '{"path": "%s"}\n' % os.path.join(self.tmp.name, "selected").replace("\\", "\\\\")
+
+        with patch("comfy_batch.web.subprocess.run", return_value=FakeResult()) as run:
+            status, payload = self.request("POST", "/api/pick-folder", {
+                "initial_dir": os.path.join(self.tmp.name, "start"),
+            })
+        self.assertEqual(status, 200, payload)
+        self.assertFalse(payload["cancelled"])
+        self.assertEqual(payload["path"], os.path.join(self.tmp.name, "selected"))
+        self.assertIn("-m", run.call_args.args[0])
+        self.assertIn("comfy_batch.folder_picker", run.call_args.args[0])
 
     def test_upload_then_scan(self):
         with open(FIXTURE, encoding="utf-8") as handle:

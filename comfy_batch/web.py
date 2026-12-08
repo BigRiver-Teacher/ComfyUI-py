@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -172,8 +173,54 @@ class WebHandler(BaseHTTPRequestHandler):
             self._scan(body, manager)
         elif path == "/api/run":
             self._run(body, manager)
+        elif path == "/api/pick-folder":
+            self._pick_folder(body)
         else:
             self._error("接口不存在", 404)
+
+    def _pick_folder(self, body: Dict[str, Any]):
+        initial = body.get("initial_dir", "")
+        initial = normalize_path(initial) if initial else ""
+        command = [sys.executable, "-m", "comfy_batch.folder_picker"]
+        if initial:
+            command.append(initial)
+        env = dict(os.environ)
+        env["PYTHONUTF8"] = "1"
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=600,
+                env=env,
+                cwd=os.path.dirname(os.path.dirname(__file__)),
+            )
+        except subprocess.TimeoutExpired:
+            self._error("等待选择文件夹超时，请重试", 408)
+            return
+        except Exception as exc:
+            self._error("无法打开系统文件夹选择器：%s" % exc, 500)
+            return
+
+        lines = [line for line in (result.stdout or "").splitlines() if line.strip()]
+        if result.returncode != 0 or not lines:
+            detail = (result.stderr or result.stdout or "").strip()
+            if not detail:
+                detail = "进程退出码 %s，未返回结果" % result.returncode
+            self._error("文件夹选择器不可用：%s" % detail[:1000], 400)
+            return
+        try:
+            payload = json.loads(lines[-1])
+        except Exception:
+            self._error("文件夹选择器返回了无效结果", 500)
+            return
+        if payload.get("error"):
+            self._error(str(payload["error"]), 400)
+            return
+        selected = normalize_path(payload.get("path", "")) if payload.get("path") else ""
+        self._send_json({"path": selected, "cancelled": not bool(selected)})
 
     def _upload(self, body: Dict[str, Any], manager: JobManager):
         filename = os.path.basename(str(body.get("filename", "")))

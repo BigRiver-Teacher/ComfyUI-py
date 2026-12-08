@@ -18,6 +18,29 @@ const state = {
   jobStatus: "",
 };
 
+async function pickOutDir() {
+  const button = $("pickOutDir");
+  $("folderAlert").replaceChildren();
+  setBusy(button, true, "选择中…");
+  try {
+    const data = await api("/api/pick-folder", {
+      method: "POST",
+      body: JSON.stringify({ initial_dir: cleanPath($("outDir").value) }),
+    });
+    if (data.path) {
+      $("outDir").value = cleanPath(data.path);
+      updateRunButton();
+    }
+  } catch (err) {
+    $("folderAlert").replaceChildren(alertBox("warning", err.message));
+    if (err.message.includes("无法连接本地工具服务")) {
+      showServiceBanner(true, err.message + "；请确认服务终端未关闭，然后点“重新检查”。");
+    }
+  } finally {
+    setBusy(button, false, "选择…");
+  }
+}
+
 async function api(path, options = {}) {
   let response;
   try {
@@ -621,6 +644,7 @@ async function init() {
   $("delayUnit").addEventListener("change", updateRunButton);
   $("timing").addEventListener("change", updateTimingFields);
   $("refreshJobs").addEventListener("click", refreshJobs);
+  $("pickOutDir").addEventListener("click", pickOutDir);
   $("retryHealth").addEventListener("click", checkHealth);
   setInterval(tickElapsed, 1000);
   $("scanBtn").addEventListener("click", scanWorkflow);

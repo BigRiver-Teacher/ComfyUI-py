@@ -18,6 +18,7 @@ A **local-first, offline-capable** batch seed runner for ComfyUI: pick a workflo
 - **Strict serial execution**: a single worker; the next job is submitted only after the previous one finishes and its images are fetched.
 - **Batch seeds**: inclusive start/end, step, 64-bit integers; only the selected seed inputs are replaced.
 - **Output naming**: `<seed>.png` by default; duplicates become `<seed>（1）.png`, `（2）`, etc. Actual image extension is preserved.
+- **Folder picker**: type the output folder or use “选择…” to open the native local folder dialog, avoiding copy/paste path errors.
 - **Immediate or delayed execution**: relative delay (minutes/hours) or absolute local time.
 - **Persistence and recovery**: jobs live in SQLite; scheduled jobs survive restarts; interrupted running jobs are marked failed; overdue jobs follow a grace policy.
 - **Web UI and CLI**.
@@ -63,7 +64,7 @@ Open `http://127.0.0.1:8765/`.
 
 1. Enter a workflow JSON path or upload one.
 2. Click **Scan workflow** and review blockers/warnings and the seed table.
-3. Select seed inputs, enter start/end/step and output folder.
+3. Select seed inputs, enter start/end/step and output folder. Use “选择…” to pick the folder natively.
 4. Choose immediate or delayed execution.
 5. Click **Start** and watch the job list.
 

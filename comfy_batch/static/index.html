@@ -105,8 +105,11 @@
         <label>步长
           <input id="seedStep" type="text" inputmode="numeric" value="1" spellcheck="false">
         </label>
-        <label>保存目录
-          <input id="outDir" type="text" spellcheck="false">
+        <label class="field-outdir">保存目录
+          <span class="input-with-button">
+            <input id="outDir" type="text" spellcheck="false">
+            <button id="pickOutDir" type="button" class="small" title="打开系统文件夹选择器">选择…</button>
+          </span>
         </label>
         <label>执行时间
           <select id="timing">
@@ -133,6 +136,7 @@
         <button id="runBtn" class="primary large" disabled>开始抽卡</button>
         <span id="configHint" class="hint"></span>
       </div>
+      <div id="folderAlert"></div>
     </section>
 
     <section class="card" id="jobsCard" hidden>
