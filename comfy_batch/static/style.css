@@ -275,6 +275,11 @@ button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
   border-radius: 13px;
   background: #fff;
 }
+.jobs-table-wrap {
+  max-height: 412px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 table { width: 100%; border-collapse: collapse; min-width: 680px; }
 th, td { padding: 11px 13px; text-align: left; border-bottom: 1px solid #edf2f8; vertical-align: middle; }
 th {

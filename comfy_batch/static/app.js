@@ -583,6 +583,8 @@ async function startRun() {
 
 function renderJobs(jobs) {
   const rows = $("jobRows");
+  const wrap = document.querySelector("#jobsCard .jobs-table-wrap");
+  const previousScroll = wrap ? wrap.scrollTop : 0;
   rows.replaceChildren();
   jobs.forEach((job) => {
     const tr = document.createElement("tr");
@@ -614,6 +616,23 @@ function renderJobs(jobs) {
     rows.appendChild(tr);
   });
   $("jobsCard").hidden = jobs.length === 0;
+  requestAnimationFrame(() => {
+    fitJobTableHeight();
+    if (wrap && previousScroll) wrap.scrollTop = previousScroll;
+  });
+}
+
+function fitJobTableHeight() {
+  const wrap = document.querySelector("#jobsCard .jobs-table-wrap");
+  if (!wrap) return;
+  const rows = Array.from($("jobRows").children);
+  if (rows.length <= 8) {
+    wrap.style.maxHeight = "none";
+    return;
+  }
+  const top = wrap.getBoundingClientRect().top;
+  const bottom = rows[7].getBoundingClientRect().bottom;
+  wrap.style.maxHeight = `${Math.ceil(bottom - top + 2)}px`;
 }
 
 async function refreshJobs() {
@@ -646,6 +665,7 @@ async function init() {
   $("refreshJobs").addEventListener("click", refreshJobs);
   $("pickOutDir").addEventListener("click", pickOutDir);
   $("retryHealth").addEventListener("click", checkHealth);
+  window.addEventListener("resize", fitJobTableHeight);
   setInterval(tickElapsed, 1000);
   $("scanBtn").addEventListener("click", scanWorkflow);
   $("workflowPath").addEventListener("keydown", (event) => {
