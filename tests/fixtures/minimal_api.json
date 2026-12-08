@@ -1,0 +1,16 @@
+{
+  "1": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 111,
+      "steps": 8
+    }
+  },
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["1", 0],
+      "filename_prefix": "ComfyUI"
+    }
+  }
+}

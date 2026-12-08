@@ -1,0 +1,79 @@
+{
+  "id": "test-minimal",
+  "last_node_id": 5,
+  "last_link_id": 18,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "KSampler",
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {"name": "model", "type": "MODEL", "link": null},
+        {"name": "positive", "type": "CONDITIONING", "link": null},
+        {"name": "negative", "type": "CONDITIONING", "link": null},
+        {"name": "latent_image", "type": "LATENT", "link": null}
+      ],
+      "outputs": [{"name": "LATENT", "type": "LATENT", "links": [14]}],
+      "widgets_values": [111, "fixed", 8, 1, "euler", "simple", 1],
+      "widgets_values_named": {
+        "seed": 111,
+        "control_after_generate": "fixed",
+        "steps": 8,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1
+      }
+    },
+    {
+      "id": 2,
+      "type": "KSampler",
+      "order": 2,
+      "mode": 4,
+      "inputs": [
+        {"name": "model", "type": "MODEL", "link": null},
+        {"name": "positive", "type": "CONDITIONING", "link": null},
+        {"name": "negative", "type": "CONDITIONING", "link": null},
+        {"name": "latent_image", "type": "LATENT", "link": 14}
+      ],
+      "outputs": [{"name": "LATENT", "type": "LATENT", "links": [16]}],
+      "widgets_values": [222, "fixed", 8, 1, "euler", "simple", 0.4],
+      "widgets_values_named": {
+        "seed": 222,
+        "control_after_generate": "fixed",
+        "steps": 8,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 0.4
+      }
+    },
+    {
+      "id": 4,
+      "type": "VAEDecode",
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {"name": "samples", "type": "LATENT", "link": 16},
+        {"name": "vae", "type": "VAE", "link": null}
+      ],
+      "outputs": [{"name": "IMAGE", "type": "IMAGE", "links": [18]}]
+    },
+    {
+      "id": 5,
+      "type": "SaveImage",
+      "order": 4,
+      "mode": 0,
+      "inputs": [{"name": "images", "type": "IMAGE", "link": 18}],
+      "outputs": [],
+      "widgets_values": ["ComfyUI"],
+      "widgets_values_named": {"filename_prefix": "ComfyUI"}
+    }
+  ],
+  "links": [
+    [14, 1, 0, 2, 3, "LATENT"],
+    [16, 2, 0, 4, 0, "LATENT"],
+    [18, 4, 0, 5, 0, "IMAGE"]
+  ]
+}

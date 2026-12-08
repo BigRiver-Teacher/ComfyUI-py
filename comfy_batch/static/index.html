@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ComfyUI 本地批量抽卡</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>ComfyUI 本地批量抽卡</h1>
+      <p class="subtitle">只读扫描工作流 · 选择种子范围 · 严格串行生成 · 全程离线</p>
+    </div>
+    <span class="badge" id="serverBadge">连接检查中…</span>
+  </header>
+
+  <main>
+    <section class="card" id="workflowCard">
+      <h2>1. 选择工作流</h2>
+      <div class="row">
+        <input id="workflowPath" type="text" spellcheck="false"
+               placeholder="例如 D:\ComfyUI\output\workflow.json">
+        <button id="scanBtn" class="primary">扫描工作流</button>
+      </div>
+      <div class="row upload-row">
+        <label class="file-label">
+          或上传 JSON
+          <input id="workflowFile" type="file" accept=".json,application/json">
+        </label>
+        <span class="hint">上传会复制到项目 uploads/，原件不会被修改。</span>
+      </div>
+      <div id="workflowMeta" class="meta"></div>
+      <div id="scanAlerts"></div>
+    </section>
+
+    <section class="card" id="seedsCard" hidden>
+      <div class="section-title">
+        <h2>2. 选择可修改的种子位置</h2>
+        <span class="badge" id="seedCountBadge">0 个</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="check-col"><input id="selectAll" type="checkbox" title="全选可用"></th>
+              <th>节点</th>
+              <th>类型</th>
+              <th>输入</th>
+              <th>当前值</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="seedRows"></tbody>
+        </table>
+      </div>
+      <p class="hint">只有“启用且已连接输出”的种子会被勾选；bypass/mute 节点仅展示。</p>
+    </section>
+
+    <section class="card" id="configCard" hidden>
+      <h2>3. 批量设置</h2>
+      <div class="grid">
+        <label>起始种子
+          <input id="seedStart" type="text" inputmode="numeric" spellcheck="false">
+        </label>
+        <label>结束种子
+          <input id="seedEnd" type="text" inputmode="numeric" spellcheck="false">
+        </label>
+        <label>步长
+          <input id="seedStep" type="text" inputmode="numeric" value="1" spellcheck="false">
+        </label>
+        <label>保存目录
+          <input id="outDir" type="text" spellcheck="false">
+        </label>
+        <label>执行时间
+          <select id="timing">
+            <option value="now">立即执行</option>
+            <option value="delay">延迟执行</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid delay-fields" id="delayFields" hidden>
+        <label>延迟
+          <input id="delayValue" type="text" inputmode="numeric" value="1" spellcheck="false">
+        </label>
+        <label>单位
+          <select id="delayUnit">
+            <option value="60">分钟</option>
+            <option value="3600">小时</option>
+          </select>
+        </label>
+        <label>或指定时间（留空则按延迟）
+          <input id="runAt" type="datetime-local">
+        </label>
+      </div>
+      <div class="row">
+        <button id="runBtn" class="primary" disabled>开始抽卡</button>
+        <span id="configHint" class="hint"></span>
+      </div>
+    </section>
+
+    <section class="card" id="jobsCard" hidden>
+      <div class="section-title">
+        <h2>任务记录</h2>
+        <button id="refreshJobs" class="small">刷新</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>状态</th>
+              <th>工作流</th>
+              <th>种子范围</th>
+              <th>计划/开始时间</th>
+              <th>进度</th>
+            </tr>
+          </thead>
+          <tbody id="jobRows"></tbody>
+        </table>
+      </div>
+      <p class="hint">点击任意任务可查看详情；定时任务由本机调度器在到点后自动执行。</p>
+    </section>
+
+    <section class="card" id="jobCard" hidden>
+      <div class="section-title">
+        <h2>4. 运行进度</h2>
+        <span class="badge" id="jobStatusBadge">等待中</span>
+      </div>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div class="stats">
+        <span>完成 <b id="doneCount">0</b> / <b id="totalCount">0</b></span>
+        <span>成功 <b id="successCount">0</b></span>
+        <span>失败 <b id="failedCount">0</b></span>
+        <span>当前种子 <b id="currentSeed">—</b></span>
+      </div>
+      <div id="jobSummary" class="meta"></div>
+      <div id="logList" class="log"></div>
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+
+  <footer>
+    仅监听 127.0.0.1，不访问外网；GPU 推理由本机 ComfyUI 完成。
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
