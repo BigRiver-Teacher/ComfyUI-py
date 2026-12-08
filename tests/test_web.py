@@ -188,6 +188,10 @@ class WebTests(unittest.TestCase):
         job = self.wait_job(created["job_id"])
         self.assertEqual(job["status"], "success")
         self.assertEqual(len(job["success"]), 2)
+        self.assertGreaterEqual(job["preflight_seconds"], 0)
+        self.assertGreaterEqual(job["elapsed_seconds"], 0)
+        for record in job["success"]:
+            self.assertIn("elapsed_seconds", record)
         names = [os.path.basename(p) for record in job["success"] for p in record["files"]]
         self.assertEqual(names, ["10.png", "11.png"])
 

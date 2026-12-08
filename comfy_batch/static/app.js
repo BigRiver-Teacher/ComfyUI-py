@@ -8,13 +8,21 @@ const state = {
   jobId: null,
   pollTimer: null,
   pollToken: 0,
+  jobStartedAt: null,
+  jobFinishedAt: null,
+  jobStatus: "",
 };
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch (err) {
+    throw new Error("无法连接本地工具服务，请确认启动服务的终端仍在运行");
+  }
   let payload = null;
   try {
     payload = await response.json();
@@ -42,15 +50,51 @@ function alertBox(kind, text) {
   return div;
 }
 
+function showServiceBanner(show, text = "") {
+  const banner = $("serviceBanner");
+  banner.hidden = !show;
+  if (text) $("serviceBannerText").textContent = text;
+}
+
+function formatDuration(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 60) return `${value.toFixed(1)}s`;
+  const minutes = Math.floor(value / 60);
+  const rest = value - minutes * 60;
+  if (minutes < 60) return `${minutes}m ${rest.toFixed(0)}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
+
+function tickElapsed() {
+  if (state.jobStartedAt == null) return;
+  const end = state.jobFinishedAt != null
+    ? state.jobFinishedAt
+    : (state.jobStatus === "running" ? Date.now() / 1000 : null);
+  if (end != null) {
+    $("elapsedTime").textContent = formatDuration(end - state.jobStartedAt);
+  }
+}
+
 async function checkHealth() {
   try {
     const data = await api("/api/health");
     state.online = Boolean(data.online);
-    badge($("serverBadge"), state.online ? "ComfyUI 已连接" : "ComfyUI 未连接",
-      state.online ? "ok" : "bad");
+    if (state.online) {
+      badge($("serverBadge"), "ComfyUI 已连接", "ok");
+      showServiceBanner(false);
+    } else {
+      badge($("serverBadge"), "ComfyUI 未连接", "bad");
+      showServiceBanner(true, "工具服务正常，但 ComfyUI 未启动；请先启动 127.0.0.1:8188。");
+    }
   } catch (err) {
     state.online = false;
     badge($("serverBadge"), "工具服务不可用", "bad");
+    showServiceBanner(
+      true,
+      "无法连接本地工具服务。请确认运行 python -m comfy_batch web 的终端没有关闭，然后点“重新检查”。"
+    );
   }
   updateRunButton();
 }
@@ -187,6 +231,9 @@ async function scanWorkflow() {
     $("seedsCard").hidden = true;
     $("configCard").hidden = true;
     $("scanAlerts").replaceChildren(alertBox("blocker", err.message));
+    if (err.message.includes("无法连接本地工具服务")) {
+      showServiceBanner(true, err.message + "；请确认服务终端未关闭，然后点“重新检查”。");
+    }
     updateRunButton();
   } finally {
     setBusy($("scanBtn"), false, "扫描工作流");
@@ -211,6 +258,9 @@ async function uploadWorkflow(file) {
     await scanWorkflow();
   } catch (err) {
     $("scanAlerts").replaceChildren(alertBox("blocker", err.message));
+    if (err.message.includes("无法连接本地工具服务")) {
+      showServiceBanner(true, err.message + "；请确认服务终端未关闭，然后点“重新检查”。");
+    }
     setBusy($("scanBtn"), false, "扫描工作流");
   }
 }
@@ -284,6 +334,81 @@ function appendLog(text, cls = "") {
   $("logList").appendChild(div);
 }
 
+function setJobTimings(job) {
+  state.jobStartedAt = job.started_at == null ? null : Number(job.started_at);
+  state.jobFinishedAt = job.finished_at == null ? null : Number(job.finished_at);
+  state.jobStatus = job.status || "";
+
+  $("queueWait").textContent = state.jobStartedAt == null
+    ? "—" : formatDuration(job.queue_wait_seconds || 0);
+  $("preflightTime").textContent = job.preflight_seconds == null
+    ? "—" : formatDuration(job.preflight_seconds);
+  $("averageTime").textContent = job.average_seed_seconds
+    ? formatDuration(job.average_seed_seconds) : "—";
+
+  const hasElapsed = job.elapsed_seconds != null && (state.jobStartedAt != null || state.jobFinishedAt != null);
+  $("elapsedTime").textContent = hasElapsed ? formatDuration(job.elapsed_seconds) : "—";
+  const hints = {
+    scheduled: job.due_at_text ? `计划 ${job.due_at_text}` : "等待到点",
+    queued: "已进入队列",
+    running: "实时计时中",
+    success: "已结束",
+    failed: "已结束",
+    missed: "未执行",
+  };
+  $("elapsedHint").textContent = hints[job.status] || "等待开始";
+  if (job.status === "running") tickElapsed();
+}
+
+function renderTimingRows(job) {
+  const box = $("seedTimings");
+  box.replaceChildren();
+  const records = [
+    ...(job.success || []).map((record) => ({ record, ok: true })),
+    ...(job.failed || []).map((record) => ({ record, ok: false })),
+  ].sort((a, b) => Number(a.record.started_at || 0) - Number(b.record.started_at || 0));
+
+  if (records.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "seed-time-empty";
+    empty.textContent = job.status === "scheduled" ? "等待到点后开始计时" : "还没有完成的种子";
+    box.appendChild(empty);
+    return;
+  }
+
+  records.forEach(({ record, ok }) => {
+    const row = document.createElement("div");
+    row.className = "seed-time-row";
+    if (!ok && record.reason) row.title = record.reason;
+
+    const seed = document.createElement("span");
+    seed.className = "seed";
+    seed.textContent = record.seed_text || String(record.seed);
+
+    const pill = document.createElement("span");
+    pill.className = "pill " + (ok ? "ok" : "bad");
+    pill.textContent = ok ? "成功" : "失败";
+
+    const generate = document.createElement("span");
+    generate.className = "num";
+    generate.textContent = record.generate_seconds == null
+      ? "生成 —" : `生成 ${formatDuration(record.generate_seconds)}`;
+
+    const download = document.createElement("span");
+    download.className = "num";
+    download.textContent = record.download_seconds == null
+      ? "取图 —" : `取图 ${formatDuration(record.download_seconds)}`;
+
+    const total = document.createElement("span");
+    total.className = "num";
+    total.textContent = record.elapsed_seconds == null
+      ? "总计 —" : `总计 ${formatDuration(record.elapsed_seconds)}`;
+
+    row.append(seed, pill, generate, download, total);
+    box.appendChild(row);
+  });
+}
+
 function renderJob(job) {
   const [label, cls] = jobBadge(job.status);
   badge($("jobStatusBadge"), label, cls);
@@ -294,6 +419,8 @@ function renderJob(job) {
   $("currentSeed").textContent = job.current_seed_text || "—";
   const percent = Math.max(0, Math.min(100, Number(job.progress || 0)));
   $("progressBar").style.width = `${percent}%`;
+  setJobTimings(job);
+  renderTimingRows(job);
 
   const summary = $("jobSummary");
   summary.replaceChildren();
@@ -319,10 +446,12 @@ function renderJob(job) {
   const log = $("logList");
   log.replaceChildren();
   (job.success || []).forEach((record) => {
-    appendLog(`成功 seed=${record.seed_text || record.seed} → ${(record.files || []).join(", ")}`, "ok");
+    const duration = record.elapsed_seconds == null ? "" : ` · ${formatDuration(record.elapsed_seconds)}`;
+    appendLog(`成功 seed=${record.seed_text || record.seed}${duration} → ${(record.files || []).join(", ")}`, "ok");
   });
   (job.failed || []).forEach((record) => {
-    appendLog(`失败 seed=${record.seed_text || record.seed}：${record.reason || "未知原因"}`, "bad");
+    const duration = record.elapsed_seconds == null ? "" : ` · ${formatDuration(record.elapsed_seconds)}`;
+    appendLog(`失败 seed=${record.seed_text || record.seed}${duration}：${record.reason || "未知原因"}`, "bad");
   });
   if (job.status === "running" && job.current_seed_text) {
     appendLog(`正在处理 seed=${job.current_seed_text}…`);
@@ -341,7 +470,8 @@ function renderJob(job) {
       img.src = `/api/preview?job_id=${encodeURIComponent(job.id)}&path=${encodeURIComponent(filePath)}`;
       const caption = document.createElement("div");
       caption.className = "caption";
-      caption.textContent = filePath;
+      const duration = record.elapsed_seconds == null ? "" : ` · ${formatDuration(record.elapsed_seconds)}`;
+      caption.textContent = `${record.seed_text || record.seed}${duration} · ${filePath}`;
       card.append(img, caption);
       results.appendChild(card);
     });
@@ -409,6 +539,9 @@ async function startRun() {
     pollJob(state.pollToken);
   } catch (err) {
     $("jobSummary").replaceChildren(alertBox("blocker", err.message));
+    if (err.message.includes("无法连接本地工具服务")) {
+      showServiceBanner(true, err.message + "；请确认服务终端未关闭，然后点“重新检查”。");
+    }
     if (err.payload && err.payload.report) {
       const report = err.payload.report;
       (report.blockers || []).forEach((text) => {
@@ -438,7 +571,10 @@ function renderJobs(jobs) {
     timeCell.textContent = job.started_at_text || job.due_at_text || "—";
     const progressCell = document.createElement("td");
     progressCell.textContent = `${job.done || 0}/${job.total || 0}`;
-    tr.append(statusCell, workflowCell, seedsCell, timeCell, progressCell);
+    const durationCell = document.createElement("td");
+    durationCell.textContent = job.started_at
+      ? formatDuration(job.elapsed_seconds || 0) : "—";
+    tr.append(statusCell, workflowCell, seedsCell, timeCell, progressCell, durationCell);
     tr.addEventListener("click", () => {
       state.jobId = job.id;
       $("jobCard").hidden = false;
@@ -473,6 +609,8 @@ async function init() {
   $("delayUnit").addEventListener("change", updateRunButton);
   $("timing").addEventListener("change", updateTimingFields);
   $("refreshJobs").addEventListener("click", refreshJobs);
+  $("retryHealth").addEventListener("click", checkHealth);
+  setInterval(tickElapsed, 1000);
   $("scanBtn").addEventListener("click", scanWorkflow);
   $("workflowPath").addEventListener("keydown", (event) => {
     if (event.key === "Enter") scanWorkflow();

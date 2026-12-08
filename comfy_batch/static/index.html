@@ -9,16 +9,38 @@
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1>ComfyUI 本地批量抽卡</h1>
-      <p class="subtitle">只读扫描工作流 · 选择种子范围 · 严格串行生成 · 全程离线</p>
+    <div class="brand">
+      <div class="brand-mark">CB</div>
+      <div class="brand-text">
+        <div class="brand-line">
+          <h1>ComfyUI 批量抽卡</h1>
+          <span class="version-pill">v0.4</span>
+        </div>
+        <p class="subtitle">本地离线 · 只读扫描 · 严格串行 · 定时任务</p>
+      </div>
     </div>
-    <span class="badge" id="serverBadge">连接检查中…</span>
+    <div class="header-actions">
+      <span class="badge" id="serverBadge">连接检查中…</span>
+    </div>
   </header>
+
+  <div id="serviceBanner" class="service-banner" hidden>
+    <div class="service-copy">
+      <strong>工具服务不可用</strong>
+      <span id="serviceBannerText">请确认本地工具服务仍在运行。</span>
+    </div>
+    <button id="retryHealth" class="ghost">重新检查</button>
+  </div>
 
   <main>
     <section class="card" id="workflowCard">
-      <h2>1. 选择工作流</h2>
+      <div class="section-head">
+        <div class="step-badge">1</div>
+        <div>
+          <h2>选择工作流</h2>
+          <p class="section-sub">读取 UI 或 API 格式 JSON，不修改原文件</p>
+        </div>
+      </div>
       <div class="row">
         <input id="workflowPath" type="text" spellcheck="false"
                placeholder="例如 D:\ComfyUI\output\workflow.json">
@@ -26,18 +48,25 @@
       </div>
       <div class="row upload-row">
         <label class="file-label">
-          或上传 JSON
+          <span class="file-icon">＋</span>
+          上传 JSON
           <input id="workflowFile" type="file" accept=".json,application/json">
         </label>
-        <span class="hint">上传会复制到项目 uploads/，原件不会被修改。</span>
+        <span class="hint">上传会复制到项目 uploads/，原件保持不变。</span>
       </div>
       <div id="workflowMeta" class="meta"></div>
       <div id="scanAlerts"></div>
     </section>
 
     <section class="card" id="seedsCard" hidden>
-      <div class="section-title">
-        <h2>2. 选择可修改的种子位置</h2>
+      <div class="section-head section-head-between">
+        <div class="section-head-left">
+          <div class="step-badge">2</div>
+          <div>
+            <h2>选择种子位置</h2>
+            <p class="section-sub">仅勾选会实际影响输出的 seed</p>
+          </div>
+        </div>
         <span class="badge" id="seedCountBadge">0 个</span>
       </div>
       <div class="table-wrap">
@@ -59,7 +88,13 @@
     </section>
 
     <section class="card" id="configCard" hidden>
-      <h2>3. 批量设置</h2>
+      <div class="section-head">
+        <div class="step-badge">3</div>
+        <div>
+          <h2>批量设置</h2>
+          <p class="section-sub">种子范围包含两端；严格逐张串行执行</p>
+        </div>
+      </div>
       <div class="grid">
         <label>起始种子
           <input id="seedStart" type="text" inputmode="numeric" spellcheck="false">
@@ -94,15 +129,21 @@
           <input id="runAt" type="datetime-local">
         </label>
       </div>
-      <div class="row">
-        <button id="runBtn" class="primary" disabled>开始抽卡</button>
+      <div class="row action-row">
+        <button id="runBtn" class="primary large" disabled>开始抽卡</button>
         <span id="configHint" class="hint"></span>
       </div>
     </section>
 
     <section class="card" id="jobsCard" hidden>
-      <div class="section-title">
-        <h2>任务记录</h2>
+      <div class="section-head section-head-between">
+        <div class="section-head-left">
+          <div class="step-badge subtle">≡</div>
+          <div>
+            <h2>任务记录</h2>
+            <p class="section-sub">点击任意任务查看详情</p>
+          </div>
+        </div>
         <button id="refreshJobs" class="small">刷新</button>
       </div>
       <div class="table-wrap">
@@ -112,19 +153,26 @@
               <th>状态</th>
               <th>工作流</th>
               <th>种子范围</th>
-              <th>计划/开始时间</th>
+              <th>计划/开始</th>
               <th>进度</th>
+              <th>耗时</th>
             </tr>
           </thead>
           <tbody id="jobRows"></tbody>
         </table>
       </div>
-      <p class="hint">点击任意任务可查看详情；定时任务由本机调度器在到点后自动执行。</p>
+      <p class="hint">定时任务由本机调度器在到点后自动执行；关闭浏览器页面不影响后台任务。</p>
     </section>
 
     <section class="card" id="jobCard" hidden>
-      <div class="section-title">
-        <h2>4. 运行进度</h2>
+      <div class="section-head section-head-between">
+        <div class="section-head-left">
+          <div class="step-badge">4</div>
+          <div>
+            <h2>运行进度</h2>
+            <p class="section-sub">实时计时与每张图片的分段耗时</p>
+          </div>
+        </div>
         <span class="badge" id="jobStatusBadge">等待中</span>
       </div>
       <div class="progress"><div id="progressBar"></div></div>
@@ -134,6 +182,38 @@
         <span>失败 <b id="failedCount">0</b></span>
         <span>当前种子 <b id="currentSeed">—</b></span>
       </div>
+
+      <div class="timing-grid">
+        <div class="timing-card">
+          <span>总耗时</span>
+          <strong id="elapsedTime">—</strong>
+          <small id="elapsedHint">等待开始</small>
+        </div>
+        <div class="timing-card">
+          <span>排队等待</span>
+          <strong id="queueWait">—</strong>
+          <small>开始时间 − 计划时间</small>
+        </div>
+        <div class="timing-card">
+          <span>预检</span>
+          <strong id="preflightTime">—</strong>
+          <small>扫描 + 在线校验</small>
+        </div>
+        <div class="timing-card">
+          <span>平均每张</span>
+          <strong id="averageTime">—</strong>
+          <small>已完成种子的平均耗时</small>
+        </div>
+      </div>
+
+      <div class="timing-detail">
+        <div class="timing-detail-head">
+          <span>各张耗时</span>
+          <span class="hint">生成 = 提交到完成；取图 = 下载到本地</span>
+        </div>
+        <div id="seedTimings" class="seed-timings"></div>
+      </div>
+
       <div id="jobSummary" class="meta"></div>
       <div id="logList" class="log"></div>
       <div id="results" class="results"></div>

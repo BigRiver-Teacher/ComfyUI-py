@@ -35,11 +35,30 @@ class Job:
     error: Optional[str] = None
     note: Optional[str] = None
     recovered: bool = False
+    preflight_seconds: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         data = asdict(self)
         data["seeds_text"] = [str(seed) for seed in self.seeds]
         data["current_seed_text"] = None if self.current_seed is None else str(self.current_seed)
+        now = time.time()
+        end = self.finished_at or (now if self.status == "running" else None)
+        data["elapsed_seconds"] = (
+            round(max(0.0, end - self.started_at), 3)
+            if self.started_at is not None and end is not None else 0.0
+        )
+        data["queue_wait_seconds"] = (
+            round(max(0.0, self.started_at - self.due_at), 3)
+            if self.started_at is not None else 0.0
+        )
+        durations = [
+            float(record["elapsed_seconds"])
+            for record in (self.success + self.failed)
+            if isinstance(record.get("elapsed_seconds"), (int, float))
+        ]
+        data["average_seed_seconds"] = (
+            round(sum(durations) / len(durations), 3) if durations else 0.0
+        )
         for record in data["success"] + data["failed"]:
             if record.get("seed") is not None:
                 record["seed_text"] = str(record["seed"])

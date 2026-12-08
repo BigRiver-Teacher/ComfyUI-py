@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     abort_reason TEXT,
     error TEXT,
     note TEXT,
-    recovered INTEGER NOT NULL DEFAULT 0
+    recovered INTEGER NOT NULL DEFAULT 0,
+    preflight_seconds REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_due ON jobs(status, due_at);
 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
@@ -46,6 +47,11 @@ class JobStore:
         with self._connection() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+            if "preflight_seconds" not in columns:
+                conn.execute(
+                    "ALTER TABLE jobs ADD COLUMN preflight_seconds REAL NOT NULL DEFAULT 0"
+                )
 
     def _open(self):
         conn = sqlite3.connect(self.path, timeout=15, isolation_level=None)
@@ -106,6 +112,7 @@ class JobStore:
             error=row["error"],
             note=row["note"],
             recovered=bool(row["recovered"]),
+            preflight_seconds=float(row["preflight_seconds"] or 0),
         )
 
     def insert(self, job: Job):
@@ -114,8 +121,8 @@ class JobStore:
                 id, workflow, out_dir, seeds_json, targets_json, status,
                 created_at, due_at, started_at, finished_at, total, done,
                 current_seed, last_status, success_json, failed_json,
-                files_json, abort_reason, error, note, recovered
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                files_json, abort_reason, error, note, recovered, preflight_seconds
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 job.id, job.workflow, job.out_dir,
                 json.dumps([str(s) for s in job.seeds]),
@@ -128,6 +135,7 @@ class JobStore:
                 json.dumps(job.failed, ensure_ascii=False),
                 json.dumps(job.files, ensure_ascii=False),
                 job.abort_reason, job.error, job.note, 1 if job.recovered else 0,
+                job.preflight_seconds,
             ),
         )
 
@@ -153,17 +161,17 @@ class JobStore:
     def finish(self, job_id: str, status: str, success: List[Dict[str, Any]],
                failed: List[Dict[str, Any]], files: List[str],
                abort_reason: Optional[str], error: Optional[str],
-               note: Optional[str] = None):
+               note: Optional[str] = None, preflight_seconds: float = 0.0):
         self._write(
             """UPDATE jobs SET status=?, finished_at=?, success_json=?,
                failed_json=?, files_json=?, abort_reason=?, error=?,
-               note=COALESCE(?, note), done=? WHERE id=?""",
+               note=COALESCE(?, note), preflight_seconds=?, done=? WHERE id=?""",
             (
                 status, time.time(),
                 json.dumps(success, ensure_ascii=False),
                 json.dumps(failed, ensure_ascii=False),
                 json.dumps(files, ensure_ascii=False),
-                abort_reason, error, note,
+                abort_reason, error, note, preflight_seconds,
                 len(success) + len(failed), job_id,
             ),
         )

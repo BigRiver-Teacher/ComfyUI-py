@@ -54,13 +54,18 @@ class JobManager:
             self.wake.clear()
 
     def _run_job(self, job: Job):
+        preflight_seconds = 0.0
         try:
+            preflight_started = time.time()
             object_info = self.client.object_info()
             report = scan_workflow(job.workflow, object_info=object_info, out_dir=job.out_dir)
+            preflight_seconds = round(time.time() - preflight_started, 3)
+            job.preflight_seconds = preflight_seconds
             if not report.ok:
                 self.store.finish(
                     job.id, "failed", [], [], [],
                     None, "执行前预检失败：" + "；".join(report.blockers),
+                    preflight_seconds=preflight_seconds,
                 )
                 return
 
@@ -86,11 +91,13 @@ class JobManager:
                 job.id, status,
                 summary["success"], summary["failed"], files,
                 summary.get("abort_reason"), None,
+                preflight_seconds=preflight_seconds,
             )
         except Exception as exc:
             self.store.finish(
                 job.id, "failed", [], [], [],
                 None, "任务执行异常：%s" % exc,
+                preflight_seconds=preflight_seconds,
             )
 
     def create_job(self, workflow: str, seed_start, seed_end, step, out_dir: str,

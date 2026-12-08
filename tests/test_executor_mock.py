@@ -121,6 +121,11 @@ class ExecutorMockTests(unittest.TestCase):
             self.assertEqual(summary["failed_count"], 0)
             names = [os.path.basename(p) for rec in summary["success"] for p in rec["files"]]
             self.assertEqual(names, ["10.png", "11.png"])
+            for record in summary["success"]:
+                self.assertIn("elapsed_seconds", record)
+                self.assertIn("generate_seconds", record)
+                self.assertIn("download_seconds", record)
+                self.assertGreaterEqual(record["elapsed_seconds"], 0)
             self.assertEqual(
                 self.server.events,
                 [("submit", 10), ("history", 10), ("view", 10),

@@ -104,22 +104,43 @@ class BatchRunner:
         }
         reserved = set()
 
+        def finalize(record: Dict[str, Any], started: float, status: str,
+                     reason: Optional[str] = None, generated_at: Optional[float] = None,
+                     download_started: Optional[float] = None):
+            finished = time.time()
+            record["finished_at"] = finished
+            record["elapsed_seconds"] = round(max(0.0, finished - started), 3)
+            if generated_at is not None:
+                record["generate_seconds"] = round(max(0.0, generated_at - started), 3)
+            if download_started is not None:
+                record["download_seconds"] = round(max(0.0, finished - download_started), 3)
+            record["status"] = status
+            if reason is not None:
+                record["reason"] = reason
+            return record
+
+        def fail(record: Dict[str, Any], started: float, reason: str,
+                 fatal: bool = False, generated_at: Optional[float] = None):
+            finalize(record, started, "failed", reason=reason, generated_at=generated_at)
+            summary["failed"].append(record)
+            if fatal:
+                summary["aborted"] = True
+                summary["abort_reason"] = reason
+            if callback:
+                callback(record)
+            return fatal
+
         for seed in seeds:
-            record: Dict[str, Any] = {"seed": seed}
+            seed_started = time.time()
+            record: Dict[str, Any] = {"seed": seed, "started_at": seed_started}
             try:
                 prompt_run = apply_seeds(self.prompt, self.targets, int(seed))
             except Exception as exc:
-                record["reason"] = "种子注入失败: %s" % exc
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "种子注入失败: %s" % exc)
                 continue
 
             if not verify_only_targets_changed(self.prompt, prompt_run, self.targets):
-                record["reason"] = "内部校验失败：除目标 seed 外还有参数被改动"
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "内部校验失败：除目标 seed 外还有参数被改动")
                 continue
 
             try:
@@ -128,54 +149,40 @@ class BatchRunner:
                     "client_id": "comfy-batch-%s" % seed,
                 })
             except urllib.error.HTTPError as exc:
-                reason = "提交被拒绝 " + http_error_detail(exc)
-                record["reason"] = reason
-                summary["failed"].append(record)
-                summary["aborted"] = True
-                summary["abort_reason"] = reason
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "提交被拒绝 " + http_error_detail(exc), fatal=True)
                 break
             except Exception as exc:
-                reason = "提交异常: %s" % exc
-                record["reason"] = reason
-                summary["failed"].append(record)
-                summary["aborted"] = True
-                summary["abort_reason"] = reason
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "提交异常: %s" % exc, fatal=True)
                 break
 
             prompt_id = response.get("prompt_id")
             if not prompt_id:
-                reason = "提交未返回 prompt_id: %s" % json.dumps(response, ensure_ascii=False)[:500]
-                record["reason"] = reason
-                summary["failed"].append(record)
-                summary["aborted"] = True
-                summary["abort_reason"] = reason
-                if callback:
-                    callback(record)
+                fail(
+                    record, seed_started,
+                    "提交未返回 prompt_id: %s" % json.dumps(response, ensure_ascii=False)[:500],
+                    fatal=True,
+                )
                 break
 
             record["prompt_id"] = prompt_id
             deadline = time.time() + self.timeout
             entry = None
+            generated_at = None
+            poll_error = None
             while time.time() < deadline:
                 try:
                     history = self.client.get("/history/" + urllib.parse.quote(str(prompt_id)))
                 except Exception as exc:
-                    reason = "轮询 history 失败: %s" % exc
-                    record["reason"] = reason
-                    summary["failed"].append(record)
+                    poll_error = "轮询 history 失败: %s" % exc
                     break
                 if prompt_id in history:
                     entry = history[prompt_id]
+                    generated_at = time.time()
                     break
                 time.sleep(self.poll_interval)
 
-            if "reason" in record:
-                if callback:
-                    callback(record)
+            if poll_error:
+                fail(record, seed_started, poll_error)
                 continue
 
             if entry is None:
@@ -183,32 +190,24 @@ class BatchRunner:
                     self.client.post("/interrupt", {})
                 except Exception:
                     pass
-                reason = "等待 %ds 后任务仍未完成" % self.timeout
-                record["reason"] = reason
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "等待 %ds 后任务仍未完成" % self.timeout)
                 continue
 
             status = entry.get("status", {}) or {}
             if status.get("status_str") == "error":
-                record["reason"] = history_error(entry)
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, history_error(entry), generated_at=generated_at)
                 continue
 
             images = self._collect_images(entry, prompt_run)
             if not images:
-                record["reason"] = "执行完成但 SaveImage 没有输出图片"
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "执行完成但 SaveImage 没有输出图片",
+                     generated_at=generated_at)
                 continue
 
+            download_started = time.time()
             try:
                 saved = []
-                for index, img in enumerate(images):
+                for img in images:
                     dest = unique_path(
                         self.out_dir, int(seed), str(img.get("filename", "output.png")), reserved
                     )
@@ -216,15 +215,16 @@ class BatchRunner:
                     reserved.add(os.path.abspath(dest))
                     saved.append(dest)
             except Exception as exc:
-                record["reason"] = "图片取回失败: %s" % exc
-                summary["failed"].append(record)
-                if callback:
-                    callback(record)
+                fail(record, seed_started, "图片取回失败: %s" % exc,
+                     generated_at=generated_at)
                 continue
 
-            record["status"] = "success"
             record["files"] = saved
             record["comfyui_files"] = [img.get("filename") for img in images]
+            finalize(
+                record, seed_started, "success",
+                generated_at=generated_at, download_started=download_started,
+            )
             summary["success"].append(record)
             if callback:
                 callback(record)

@@ -21,6 +21,7 @@ A **local-first, offline-capable** batch seed runner for ComfyUI: pick a workflo
 - **Immediate or delayed execution**: relative delay (minutes/hours) or absolute local time.
 - **Persistence and recovery**: jobs live in SQLite; scheduled jobs survive restarts; interrupted running jobs are marked failed; overdue jobs follow a grace policy.
 - **Web UI and CLI**.
+- **Timing breakdown**: total, queue wait, preflight, average per image, and generation/download/total time for each seed.
 
 ## Requirements
 
